@@ -1,0 +1,19 @@
+{
+  "name": "proxy-screening",
+  "version": "1.0.0",
+  "description": "Proxy screener with API",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "axios": "^1.7.2",
+    "socks-proxy-agent": "^8.0.4",
+    "http-proxy-agent": "^7.0.2",
+    "p-limit": "^6.1.0",
+    "fs-extra": "^11.2.0"
+  }
+}
