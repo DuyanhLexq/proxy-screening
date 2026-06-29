@@ -1,6 +1,8 @@
 import fs from 'fs-extra';
 import os from 'os';
+import axios from 'axios';
 
+// ====================== PARSE PROXY ======================
 export function parseProxy(proxyStr) {
   proxyStr = proxyStr.trim();
   if (!proxyStr) return null;
@@ -28,31 +30,58 @@ export function parseProxy(proxyStr) {
   return { protocol, host, port: parseInt(port), username, password };
 }
 
+// ====================== CONCURRENCY ======================
 export function getConcurrency() {
   const cpus = os.cpus().length;
-  const freeMem = os.freemem() / (1024 * 1024 * 1024); // GB
+  const freeMemGB = os.freemem() / (1024 * 1024 * 1024);
   let concurrency = Math.floor(cpus * 8); // base on CPU
 
-  if (freeMem < 2) concurrency = Math.min(concurrency, 50);
-  else if (freeMem < 4) concurrency = Math.min(concurrency, 100);
+  if (freeMemGB < 2) concurrency = Math.min(concurrency, 30);
+  else if (freeMemGB < 4) concurrency = Math.min(concurrency, 50);
+  else concurrency = Math.min(concurrency, 80);
 
-  return Math.min(5, Math.min(concurrency, 300)); // giới hạn hợp lý
+  // Giới hạn cứng: tối thiểu 5, tối đa 50 để tránh quá tải
+  return Math.max(5, Math.min(concurrency, 50));
 }
+
+// ====================== FILE OPERATIONS ======================
+const SOURCE_FILE = 'proxy.txt';
+const ALIVE_FILE = 'aliveProxies.json';
 
 export async function loadProxies() {
   try {
-    const data = await fs.readFile('proxy.txt', 'utf8');
+    const data = await fs.readFile(SOURCE_FILE, 'utf8');
     return data.split(/\s+/).filter(Boolean);
-  } catch (e) {
-    console.error('Không tìm thấy proxy.txt, tạo file rỗng');
-    await fs.writeFile('proxy.txt', '');
+  } catch {
+    console.log('Không tìm thấy proxy.txt, tạo file rỗng');
+    await fs.writeFile(SOURCE_FILE, '');
     return [];
   }
 }
 
 export async function saveAliveProxies(proxies) {
-  await fs.writeFile('aliveProxies.json', JSON.stringify(proxies, null, 2));
-  // Cũng lưu đè proxy.txt với proxy sống
-  const txtContent = proxies.join('\n');
-  await fs.writeFile('proxy.txt', txtContent);
+  await fs.writeFile(ALIVE_FILE, JSON.stringify(proxies, null, 2));
+}
+
+export async function appendProxiesToSource(newProxies) {
+  // Đọc toàn bộ proxy hiện có, thêm mới (unique), ghi đè
+  const current = await loadProxies();
+  const combined = [...new Set([...current, ...newProxies])];
+  await fs.writeFile(SOURCE_FILE, combined.join('\n'));
+}
+
+// ====================== SERVER IP ======================
+let cachedServerIp = null;
+
+export async function getServerIp() {
+  if (cachedServerIp) return cachedServerIp;
+  try {
+    const res = await axios.get('https://httpbin.org/ip', { timeout: 5000 });
+    cachedServerIp = res.data?.origin?.trim();
+    console.log(`🌐 IP máy chủ: ${cachedServerIp}`);
+  } catch {
+    console.warn('⚠️ Không lấy được IP máy chủ, bỏ qua kiểm tra IP');
+    cachedServerIp = null;
+  }
+  return cachedServerIp;
 }
